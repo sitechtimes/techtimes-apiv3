@@ -34,6 +34,7 @@ class User(AbstractUser):
         default="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=facearea&facepad=2&w=256&h=256&q=80",
     )
     verification_code = models.TextField(null=True, blank=True)
+    verification_sent_at = models.DateTimeField(null=True, blank=True)
     verified = models.BooleanField(default=False)
 
     USERNAME_FIELD = "email"

@@ -1,40 +1,42 @@
-from rest_framework import serializers
-from users.models import User
-from rest_framework.validators import UniqueValidator
 from django.contrib.auth.password_validation import validate_password
+from rest_framework import serializers
+
+from .models import User
+
+
+class UserSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(source="username")
+
+    class Meta: # pyright: ignore[reportIncompatibleVariableOverride]
+        model = User
+        fields = ["id", "name", "email", "role", "image_url", "verified"]
+
 
 class SignUpSerializer(serializers.ModelSerializer):
-    email = serializers.EmailField(
-        validators=[UniqueValidator(queryset=User.objects.all(), message="user already exists")]
-    )
-    
-    class Meta(): # type: ignore[reportIncompatibleVariableOverride]:
-        model = User # type: ignore[reportAssignmentType]
-        fields = ['username', 'email', 'password'] 
-        extra_kwargs = {
-            'password': {'write_only': True},     
-        }
-    def validate_email(self, value):
-        return value.strip().lower()
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
 
-    def validate_password(self, value):
-        validate_password(value)
+    class Meta: # pyright: ignore[reportIncompatibleVariableOverride]
+        model = User
+        fields = ["username", "email", "password"]
+
+    def validate_email(self, value: str) -> str:
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("user already exists", code="unique")
+        return value
+
+    def validate_password(self, value: str) -> str:
+        validate_password(value)  # Django's password rules
         return value
 
     def create(self, validated_data):
-        return User.objects.create_user(
-            username=validated_data['username'],
-            email=validated_data['email'],
-            password=validated_data['password'],
-        )
+        return User.objects.create_user(**validated_data)
+
 
 class SignInSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, trim_whitespace=True)
+    password = serializers.CharField(trim_whitespace=False)
 
-class UserSerializer(serializers.ModelSerializer):
-    class Meta():  # type: ignore[reportIncompatibleVariableOverride]:
-        model = User # type: ignore[reportAssignmentType]  
-        fields = ["id", "username", "email", "role", "image_url", "verified"]
-        read_only_fields = fields
-
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower()

@@ -19,7 +19,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR.parent / '.env')
 
-JWT_KEY = os.environ.get('JWT_KEY')
 SITE_URL = os.environ.get('SITE_URL')
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -28,7 +27,7 @@ SITE_URL = os.environ.get('SITE_URL')
 SECRET_KEY = os.environ.get('DJANGO_KEY')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
-
+SALT = os.environ.get('SIGNING_KEY_SALT')
 ALLOWED_HOSTS = []
 
 
@@ -46,8 +45,6 @@ INSTALLED_APPS = [
     'schoolCalendar',
     'users',
     'rest_framework',
-    'rest_framework_simplejwt',
-    'rest_framework_simplejwt.token_blacklist',
 ]
 
 AUTH_USER_MODEL = "users.User"
@@ -148,15 +145,15 @@ MAILERS = {
 
 # Rest Framework
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    # by default all routes are protected
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_THROTTLE_RATES": {"auth": "20/min"},
 }
-
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(hours=6),
-    "ROTATE_REFRESH_TOKENS": True,
-    "BLACKLIST_AFTER_ROTATION": True,
-    "SIGNING_KEY": JWT_KEY,
-}
+# 6h max lifetime for token
+SESSION_COOKIE_AGE = 6 * 60 * 60
+# http only and secure tokens in prod
+SESSION_COOKIE_HTTPONLY = True          
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG      
+CSRF_COOKIE_SECURE = not DEBUG
