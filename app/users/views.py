@@ -17,7 +17,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import Serializer
 from rest_framework.throttling import ScopedRateThrottle
-
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from .models import User
 from .serializers import SignInSerializer, SignUpSerializer, UserSerializer
 from .verification import make_token, read_token
@@ -46,7 +47,7 @@ def _send_verification_email(user: User) -> None:
         html_message=html,
     )
 
-
+@method_decorator(csrf_protect, name="dispatch")
 class AuthViewSet(viewsets.GenericViewSet):
     queryset = User.objects.all()
     serializer_class = Serializer
@@ -82,19 +83,16 @@ class AuthViewSet(viewsets.GenericViewSet):
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
         user = serializer.save()
-        login(cast(HttpRequest, request), user)  # sessionid cookie is set on this response
 
         try:
             _send_verification_email(user)
             sent = True
         except Exception:
             logger.exception("verification email failed")
-            sent = False  # the user can retry through send-verification
+            sent = False  # the user can retry through send-verification 
+        # sends a error or sucess code if it works
+        return Response(status=status.HTTP_201_CREATED)
 
-        return Response(
-            {"user": UserSerializer(user).data, "verification_sent": sent},
-            status=status.HTTP_201_CREATED,
-        )
 
     @action(detail=False, methods=["post"])
     def signin(self, request: Request) -> Response:
@@ -133,14 +131,18 @@ class AuthViewSet(viewsets.GenericViewSet):
         detail=False,
         methods=["post"],
         url_path="send-verification",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[AllowAny],
     )
 
     # Intial account creation
     def send_verification(self, request: Request) -> Response:
         user = cast(User, request.user)
-        if user.verified:
-            return Response({"verified": True})
+        # if user is none or verified return ok
+        if user.verified or user is None:
+            return Response(status=status.HTTP_200_OK)
+        # return bad request if no email
+        if not isinstance(user.email, str) or not user.email.strip():
+            return Response({"message": "email is required"}, status=status.HTTP_400_BAD_REQUEST)
         # sends a verification email and checks if it on cool down
         sent = user.verification_sent_at
         if sent and (timezone.now() - sent).total_seconds() < EMAIL_COOLDOWN:
@@ -159,7 +161,8 @@ class AuthViewSet(viewsets.GenericViewSet):
                 {"message": "failed to send email"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-        return Response({"message": "email sent"})
+        # return ok
+        return Response(status=status.HTTP_200_OK)
     # when the link is clicked it verfies the token in the link and sets the account to be verified
     @action(detail=False, methods=["get"], url_path=r"verify/(?P<token>[^/]+)")
     def verify(self, request: Request, token: str) -> Response:
