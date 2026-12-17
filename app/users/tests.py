@@ -5,7 +5,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from users.models import User
 
@@ -17,13 +17,10 @@ class FullAuthFlowTests(APITestCase):
         self.send_verification_url = reverse("auth-send-verification")
         self.csrf_url = reverse("auth-csrf")
         self.login_url = reverse("auth-signin")
-        self.username = "alex"
-        self.email = "alex@example.com"
+        self.username = "ale2x"
+        self.email = "al2ex@example.com"
         self.password = "StrongPass123!"
 
-    # =========================================================================
-    # 1. END-TO-END FLOW: SIGNUP -> RESEND -> VERIFY -> CSRF -> SESSION LOGIN
-    # =========================================================================
     # provides a fake function and fake email function
     # we wouldn't want to send emails during testing now do we?
     @patch("users.views._send_verification_email")
@@ -36,8 +33,12 @@ class FullAuthFlowTests(APITestCase):
             user.save(update_fields=["verification_code", "verification_sent_at"])
 
         mock_send_email.side_effect = fake_send_email
-
-        # STEP 1: Sign up (include required "username" field from SignUpSerializer)
+        # grab csrf token and attach it
+        self.client = APIClient(enforce_csrf_checks=True)
+        csrf_res = self.client.get(self.csrf_url)
+        self.assertEqual(csrf_res.status_code, status.HTTP_200_OK)
+        self.client.credentials(HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value)
+        # signup
         signUpRes = self.client.post(
             self.signup_url,
             {
@@ -52,7 +53,7 @@ class FullAuthFlowTests(APITestCase):
         self.assertFalse(user.verified)
         self.assertEqual(mock_send_email.call_count, 1)
 
-        # check the cooldown of the email sending 
+        # check the cooldown of the email sending
         cooldownRes = self.client.post(
             self.send_verification_url,
             {"email": self.email},
@@ -65,20 +66,20 @@ class FullAuthFlowTests(APITestCase):
         user.save(update_fields=["verification_sent_at"])
 
         resendRes = self.client.post(
-            self.signup_url,
+            self.send_verification_url,
             {
-                "username": self.username,
                 "email": self.email,
-                "password": self.password,
             },
             format="json",
         )
         self.assertEqual(resendRes.status_code, status.HTTP_200_OK)
         self.assertEqual(mock_send_email.call_count, 2)
-        # STEP 4: Click verification link in email
+        # "click" the link
         user.refresh_from_db()
         with patch("users.views.read_token", return_value=user.pk):
-            verify_url = reverse("auth-verify", kwargs={"token": user.verification_code})
+            verify_url = reverse(
+                "auth-verify", kwargs={"token": user.verification_code}
+            )
             verify_res = self.client.get(verify_url)
 
         self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
@@ -86,7 +87,7 @@ class FullAuthFlowTests(APITestCase):
         self.assertTrue(user.verified)
         self.assertIsNone(user.verification_code)
 
-        # STEP 5: Grab CSRF token and log in using a CSRF-enforced Django Client
+        # grab csrf token and log in
         csrfClient = Client(enforce_csrf_checks=True)
         csrfRes = csrfClient.get(self.csrf_url)
         self.assertEqual(csrfRes.status_code, status.HTTP_200_OK)
@@ -101,22 +102,31 @@ class FullAuthFlowTests(APITestCase):
         self.assertEqual(login_res.status_code, status.HTTP_200_OK)
         self.assertIn("sessionid", csrfClient.cookies)
 
-    # =========================================================================
-    # 2. EDGE CASES & FAILURE MODES
-    # =========================================================================
-    @patch("users.views._send_verification_email", side_effect=RuntimeError("SMTP error"))
+    # check if sending email would return error if failed
+    @patch(
+        "users.views._send_verification_email", side_effect=RuntimeError("SMTP error")
+    )
     def test_send_verification_returns_500_on_email_failure(self, mock_send_email):
-        user = User.objects.create_user(
-            username=self.username, email=self.email, password=self.password, verified=False
+        User.objects.create_user(
+            username=self.username,
+            email=self.email,
+            password=self.password,
+            verified=False,
         )
 
-        res = self.client.post(self.send_verification_url)
+        res = self.client.post(
+            self.send_verification_url, {"email": self.email}, format="json"
+        )
         self.assertEqual(res.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
         self.assertEqual(res.data, {"message": "failed to send email"})
 
-    def test_verify_rejects_invalid_or_reused_token(self):
+    # checks if function is going to reject a used token
+    def testReusingUsedVerificationToken(self):
         user = User.objects.create_user(
-            username=self.username, email=self.email, password=self.password, verified=False
+            username=self.username,
+            email=self.email,
+            password=self.password,
+            verified=False,
         )
         user.verification_code = "active-token"
         user.save(update_fields=["verification_code"])
@@ -129,11 +139,15 @@ class FullAuthFlowTests(APITestCase):
         user.refresh_from_db()
         self.assertFalse(user.verified)
 
-    def test_login_fails_without_csrf_token(self):
+    # tests if login fails without csrf
+    def testLoginFailsWithoutCsrf(self):
         User.objects.create_user(
-            username=self.username, email=self.email, password=self.password, verified=True
+            username=self.username,
+            email=self.email,
+            password=self.password,
+            verified=True,
         )
-        # Use Django's Client(enforce_csrf_checks=True) to enforce CsrfViewMiddleware
+        # enforces CsrfViewMiddleware
         csrf_client = Client(enforce_csrf_checks=True)
 
         res = csrf_client.post(
@@ -143,9 +157,12 @@ class FullAuthFlowTests(APITestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_unverified_user_cannot_login(self):
+    def testUnverifiedUserCannotLogin(self):
         User.objects.create_user(
-            username=self.username, email=self.email, password=self.password, verified=False
+            username=self.username,
+            email=self.email,
+            password=self.password,
+            verified=False,
         )
         csrf_client = Client(enforce_csrf_checks=True)
 
@@ -158,5 +175,6 @@ class FullAuthFlowTests(APITestCase):
             content_type="application/json",
             HTTP_X_CSRFTOKEN=csrf_token,
         )
-        self.assertIn(res.status_code, [status.HTTP_400_BAD_REQUEST, status.HTTP_403_FORBIDDEN])
-
+        self.assertIn(
+            res.status_code, [status.HTTP_400_BAD_REQUEST, status.HTTP_403_FORBIDDEN]
+        )

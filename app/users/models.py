@@ -1,6 +1,5 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
-
 from utils.role import Role
 
 
@@ -26,7 +25,7 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractUser):
-    email = models.EmailField(unique=True) 
+    email = models.EmailField(unique=True)
     username = models.CharField(max_length=150, unique=False)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.Writer)
     image_url = models.URLField(
@@ -38,9 +37,9 @@ class User(AbstractUser):
     verified = models.BooleanField(default=False)
 
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = ["username"] 
+    REQUIRED_FIELDS = ["username"]
 
-    objects = UserManager() # type: ignore
+    objects = UserManager()  # type: ignore
 
     def __str__(self):
         return self.email

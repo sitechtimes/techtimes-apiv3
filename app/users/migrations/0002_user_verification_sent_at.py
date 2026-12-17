@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('users', '0001_models_userManagers'),
+        ("users", "0001_models_userManagers"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='verification_sent_at',
+            model_name="user",
+            name="verification_sent_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
     ]

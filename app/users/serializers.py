@@ -7,7 +7,7 @@ from .models import User
 class UserSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="username")
 
-    class Meta: # pyright: ignore[reportIncompatibleVariableOverride]
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         model = User
         fields = ["id", "name", "email", "role", "image_url", "verified"]
 
@@ -16,7 +16,7 @@ class SignUpSerializer(serializers.ModelSerializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
-    class Meta: # pyright: ignore[reportIncompatibleVariableOverride]
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         model = User
         fields = ["username", "email", "password"]
 
