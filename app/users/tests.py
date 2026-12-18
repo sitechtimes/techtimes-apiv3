@@ -18,7 +18,7 @@ class FullAuthFlowTests(APITestCase):
         self.csrf_url = reverse("auth-csrf")
         self.login_url = reverse("auth-signin")
         self.username = "ale2x"
-        self.email = "al2ex@example.com"
+        self.email = "al2ex@nycstudents.net"
         self.password = "StrongPass123!"
 
     # provides a fake function and fake email function
@@ -156,7 +156,7 @@ class FullAuthFlowTests(APITestCase):
             content_type="application/json",
         )
         self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
-
+    
     def testUnverifiedUserCannotLogin(self):
         User.objects.create_user(
             username=self.username,
@@ -165,7 +165,7 @@ class FullAuthFlowTests(APITestCase):
             verified=False,
         )
         csrf_client = Client(enforce_csrf_checks=True)
-
+        
         csrf_client.get(self.csrf_url)
         csrf_token = csrf_client.cookies["csrftoken"].value
 

@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from .models import User
 
-
+ALLOWED_DOMAINS = {"schools.nyc.gov", "nycstudents.net"}
 class UserSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="username")
 
@@ -22,8 +22,14 @@ class SignUpSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value: str) -> str:
         value = value.strip().lower()
+        domain = value.rsplit("@", 1)[-1]
+
+        if domain not in ALLOWED_DOMAINS:
+            raise serializers.ValidationError("bad email")
+
         if User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError("user already exists", code="unique")
+
         return value
 
     def validate_password(self, value: str) -> str:
