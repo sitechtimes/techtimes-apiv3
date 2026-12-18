@@ -122,7 +122,9 @@ class AuthViewSet(viewsets.GenericViewSet):
         if not user.verified:
             return Response({"message": "error"}, status=status.HTTP_403_FORBIDDEN)
         login(request, user)
-        return Response({"user": UserSerializer(user).data})
+        return Response({"user": UserSerializer(user).data,
+                         "csrfToken": get_token(cast(HttpRequest, request))
+                         })
 
     @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated])
     def signout(self, request: Request) -> Response:
